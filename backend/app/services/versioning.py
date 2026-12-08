@@ -59,6 +59,23 @@ class RuleVersionManager:
 
     def get_active_index(self, db: Session | None = None) -> CompiledRuleIndex:
         idx = self._active_index
+        if self._redis is not None and idx is not None:
+            try:
+                val = self._redis.get("active_rule_version")
+                if val is not None and int(val) != idx.version_id:
+                    if db is not None:
+                        idx = self.get_index_for_version(db, int(val))
+                        self._active_index = idx
+                    else:
+                        from app.database import SessionLocal
+                        tmp_db = SessionLocal()
+                        try:
+                            idx = self.get_index_for_version(tmp_db, int(val))
+                            self._active_index = idx
+                        finally:
+                            tmp_db.close()
+            except Exception:
+                pass
         if idx is not None:
             return idx
         if db is None:

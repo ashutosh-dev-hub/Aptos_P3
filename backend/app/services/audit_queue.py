@@ -29,7 +29,7 @@ class QuoteAuditQueue:
         self,
         max_recent: int = 2000,
         batch_size: int = 100,
-        flush_interval_s: float = 0.05,
+        flush_interval_s: float = 0.01,
         wal_path: str | None = None,
     ):
         self._lock = threading.Lock()

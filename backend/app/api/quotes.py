@@ -1,3 +1,4 @@
+import time
 import uuid
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -21,8 +22,8 @@ router = APIRouter(prefix="/api/v1/quotes", tags=["quotes"])
 
 @router.post("", response_model=QuoteResponse)
 async def create_quote(req: QuoteRequest):
-    # Capture active index atomically once at request start (zero DB blocking on hot path)
-    index = version_manager._active_index
+    # Capture active index atomically once at request start (checks Redis version pointer if available)
+    index = version_manager.get_active_index() if version_manager._active_index is not None else None
     if index is None:
         db = SessionLocal()
         try:
@@ -81,6 +82,11 @@ def replay_quote(quote_id: str, db: Session = Depends(get_db)):
         orig_trace_raw = recent["trace"]
     else:
         q = db.get(Quote, quote_id)
+        if q is None:
+            # Cross-replica immediate replay: wait briefly for peer's 10ms audit flush
+            time.sleep(0.03)
+            db.expire_all()
+            q = db.get(Quote, quote_id)
         if q is None:
             raise HTTPException(status_code=404, detail=f"Quote {quote_id} not found")
         version_id = q.version_id
