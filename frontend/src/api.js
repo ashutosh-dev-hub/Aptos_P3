@@ -2,9 +2,10 @@ const BASE = "";
 const ADMIN_KEY = "aptos-admin-secret";
 
 async function req(path, opts = {}) {
+  const { headers, ...rest } = opts;
   const res = await fetch(`${BASE}${path}`, {
-    headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
-    ...opts,
+    ...rest,
+    headers: { "Content-Type": "application/json", ...(headers || {}) },
   });
   if (!res.ok) {
     const text = await res.text();
