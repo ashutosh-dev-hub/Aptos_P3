@@ -41,6 +41,9 @@ def client(db_session, monkeypatch):
     monkeypatch.setattr(main_mod, "SessionLocal", Session)
     monkeypatch.setattr(quotes_mod, "SessionLocal", Session)
     audit_queue.set_session_factory(Session)
+    wal_fd, wal_path = tempfile.mkstemp(suffix=".jsonl")
+    os.close(wal_fd)
+    audit_queue.set_wal_path(wal_path)
     audit_queue._queue.clear()
     audit_queue._recent.clear()
 
@@ -55,3 +58,5 @@ def client(db_session, monkeypatch):
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
+    if os.path.exists(wal_path):
+        os.remove(wal_path)

@@ -29,6 +29,13 @@ services:
       DATABASE_URL: postgresql+psycopg2://aptos:aptos_password@postgres:5432/pricing_engine
       REDIS_URL: redis://redis:6379/0
       REPLICA_ID: replica-1
+      ADMIN_API_KEY: ${ADMIN_API_KEY:-aptos-admin-secret}
+      AUDIT_WAL_PATH: /tmp/quote_audit_wal_1.jsonl
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
     depends_on:
       postgres:
         condition: service_healthy
@@ -41,6 +48,13 @@ services:
       DATABASE_URL: postgresql+psycopg2://aptos:aptos_password@postgres:5432/pricing_engine
       REDIS_URL: redis://redis:6379/0
       REPLICA_ID: replica-2
+      ADMIN_API_KEY: ${ADMIN_API_KEY:-aptos-admin-secret}
+      AUDIT_WAL_PATH: /tmp/quote_audit_wal_2.jsonl
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
     depends_on:
       postgres:
         condition: service_healthy
@@ -54,8 +68,10 @@ services:
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
-      - api-1
-      - api-2
+      api-1:
+        condition: service_healthy
+      api-2:
+        condition: service_healthy
 
   frontend:
     build: ./frontend

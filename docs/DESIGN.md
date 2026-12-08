@@ -13,8 +13,11 @@ Greedy rule selection fails on adversarial carts (e.g., picking a \$10 Buy-2-Get
 - Each replica captures `version_manager._active_index` **once** at the start of `POST /api/v1/quotes` (atomic Python reference swap), ensuring no quote ever mixes rules from two versions.
 - `GET /api/v1/quotes/{id}/replay` loads the exact `cart_snapshot`, `customer_context_snapshot`, and `version_id` from the quote audit record (or recent in-memory ring buffer) and re-evaluates deterministically.
 
-## 3. Non-Blocking Hot Path & Batched Audit Persistence
-`POST /api/v1/quotes` is an `async def` endpoint using `ORJSONResponse` that executes zero synchronous DB writes on the pricing path. Quote audit records are enqueued in $O(1)$ into `QuoteAuditQueue` and flushed in batches every 50 ms.
+## 3. Non-Blocking Hot Path & Durable WAL Audit Persistence
+`POST /api/v1/quotes` is an `async def` endpoint using `ORJSONResponse` that executes zero synchronous DB writes on the pricing path:
+- **Write-Ahead Log (WAL)**: `QuoteAuditQueue.enqueue()` appends each quote record to a local JSONL WAL file (`quote_audit_wal.jsonl`) and an in-memory recent-quote ring buffer (for immediate replay).
+- **Batched Flush & Retry**: A background thread flushes up to 100 quotes every 50 ms in one DB transaction. If the DB is temporarily unavailable, the batch is re-queued at the front of the deque and retried without data loss.
+- **Crash Recovery**: On process startup, `recover_wal()` idempotently replays any uncommitted WAL entries (skipping `quote_id`s already in DB) before serving traffic.
 
 ## 4. Exact-Sum Discount Spread & Partial Returns
 Order-level and multi-unit discounts are spread across lines in integer minor units using the **Largest Remainder (Hamilton) method**, breaking remainder ties toward the **last line** (e.g., 1,000 minor units across 3 equal lines $\rightarrow$ `333, 333, 334`). Partial returns refund `line.net_minor` (e.g., `1000 - 334 = 666`), verified by 500 Hypothesis property-based test cases.
